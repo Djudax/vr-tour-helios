@@ -32,6 +32,45 @@ namespace Helios.EditorTools
             Debug.Log("[Helios] XR налаштовано: OpenXR + Meta Quest Support + Oculus Touch.");
         }
 
+        [MenuItem("Helios/Увімкнути XR-симулятор (тільки редактор)", priority = 30)]
+        public static void EnableSimulator()
+        {
+            const string prefabName = "XR Device Simulator";
+            if (AssetDatabase.FindAssets($"\"{prefabName}\" t:Prefab").Length == 0)
+            {
+                var sample = UnityEditor.PackageManager.UI.Sample
+                    .FindByPackage("com.unity.xr.interaction.toolkit", null)
+                    .FirstOrDefault(s => s.displayName == "XR Device Simulator");
+                sample.Import(UnityEditor.PackageManager.UI.Sample.ImportOptions.OverridePreviousImports);
+                AssetDatabase.Refresh();
+            }
+
+            string guid = AssetDatabase.FindAssets($"\"{prefabName}\" t:Prefab")
+                .FirstOrDefault(g => System.IO.Path.GetFileNameWithoutExtension(AssetDatabase.GUIDToAssetPath(g)) == prefabName);
+            if (guid == null)
+            {
+                Debug.LogError("[Helios] Префаб XR Device Simulator не знайдено.");
+                return;
+            }
+
+            // XRDeviceSimulatorSettings — internal клас XRI, тому беремо його Instance через рефлексію
+            System.Type settingsType = System.Type.GetType(
+                "UnityEngine.XR.Interaction.Toolkit.Inputs.Simulation.XRDeviceSimulatorSettings, Unity.XR.Interaction.Toolkit");
+            var settings = (ScriptableObject)settingsType
+                .GetProperty("Instance", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.FlattenHierarchy)
+                .GetValue(null);
+            var so = new SerializedObject(settings);
+            so.FindProperty("m_AutomaticallyInstantiateSimulatorPrefab").boolValue = true;
+            so.FindProperty("m_AutomaticallyInstantiateInEditorOnly").boolValue = true;
+            so.FindProperty("m_UseClassic").boolValue = true;
+            so.FindProperty("m_SimulatorPrefab").objectReferenceValue =
+                AssetDatabase.LoadAssetAtPath<GameObject>(AssetDatabase.GUIDToAssetPath(guid));
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(settings);
+            AssetDatabase.SaveAssets();
+            Debug.Log("[Helios] XR-симулятор увімкнено для Play Mode.");
+        }
+
         private static void ImportStarterAssets()
         {
             if (AssetDatabase.FindAssets("XR Origin (XR Rig) t:Prefab").Length > 0) return;
