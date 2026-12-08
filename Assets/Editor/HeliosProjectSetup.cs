@@ -1,3 +1,4 @@
+using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEngine;
@@ -37,6 +38,37 @@ namespace Helios.EditorTools
             Debug.Log($"[Helios] Player Settings: {PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android)}");
         }
 
+        [MenuItem("Helios/Оптимізувати рендер під Quest (72 FPS)", priority = 31)]
+        public static void OptimizeRenderingForQuest()
+        {
+            foreach (string guid in AssetDatabase.FindAssets("t:UniversalRendererData"))
+            {
+                var renderer = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRendererData>(AssetDatabase.GUIDToAssetPath(guid));
+                // SSAO дуже дорогий на мобільному GPU Quest — прибираємо
+                foreach (var feature in renderer.rendererFeatures.Where(f => f is UnityEngine.Rendering.Universal.ScreenSpaceAmbientOcclusion).ToList())
+                {
+                    renderer.rendererFeatures.Remove(feature);
+                    AssetDatabase.RemoveObjectFromAsset(feature);
+                }
+                renderer.SetDirty();
+                EditorUtility.SetDirty(renderer);
+            }
+
+            foreach (string guid in AssetDatabase.FindAssets("t:UniversalRenderPipelineAsset"))
+            {
+                var asset = AssetDatabase.LoadAssetAtPath<UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset>(AssetDatabase.GUIDToAssetPath(guid));
+                asset.supportsHDR = false;
+                asset.msaaSampleCount = 4;
+                asset.renderScale = 1f;
+                asset.shadowDistance = 15f;
+                EditorUtility.SetDirty(asset);
+            }
+
+            QualitySettings.vSyncCount = 0;
+            AssetDatabase.SaveAssets();
+            Debug.Log("[Helios] Рендер оптимізовано: без SSAO, без HDR, MSAA 4x.");
+        }
+
         [MenuItem("Helios/4. Запекти освітлення", priority = 4)]
         public static void BakeLighting()
         {
@@ -51,6 +83,7 @@ namespace Helios.EditorTools
             HeliosSceneBuilder.CreateAssets();
             HeliosSceneBuilder.BuildScene();
             ConfigurePlayer();
+            OptimizeRenderingForQuest();
             BakeLighting();
             UnityEditor.SceneManagement.EditorSceneManager.SaveOpenScenes();
         }
